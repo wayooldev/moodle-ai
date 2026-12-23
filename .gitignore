@@ -18,3 +18,4 @@ apps/web/.env*
 apps/api/.env
 apps/api/bin/
 bun.lockb
+.vercel
