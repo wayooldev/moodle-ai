@@ -2,27 +2,22 @@ import { clerk, clerkSetup } from "@clerk/testing/playwright";
 import { test, expect } from "@playwright/test";
 
 /**
- * Alexa linking is not fully stable yet. This smoke only checks the consent
- * page renders for an authenticated user with stub query params.
- * Enable with ALEXA_E2E_SMOKE=1 plus Clerk e2e secrets.
+ * Consent smoke for a signed-in user. Uses the Backend API sign-in helper so
+ * headless runs do not depend on the password form or client-trust checks.
  */
 const enabled =
-  process.env.ALEXA_E2E_SMOKE === "1" &&
   Boolean(process.env.E2E_CLERK_PUBLISHABLE_KEY) &&
   Boolean(process.env.E2E_CLERK_SECRET_KEY) &&
-  Boolean(process.env.E2E_CLERK_USER_USERNAME) &&
-  Boolean(process.env.E2E_CLERK_USER_PASSWORD);
+  Boolean(process.env.E2E_CLERK_USER_USERNAME);
 
 test.describe("Alexa consent smoke", () => {
   test.skip(
     !enabled,
-    "Deferred until Alexa linking is stable; set ALEXA_E2E_SMOKE=1 and Clerk e2e secrets"
+    "Requires E2E_CLERK_PUBLISHABLE_KEY, E2E_CLERK_SECRET_KEY and E2E_CLERK_USER_USERNAME"
   );
 
   test.beforeAll(async () => {
     process.env.CLERK_PUBLISHABLE_KEY = process.env.E2E_CLERK_PUBLISHABLE_KEY;
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY =
-      process.env.E2E_CLERK_PUBLISHABLE_KEY;
     process.env.CLERK_SECRET_KEY = process.env.E2E_CLERK_SECRET_KEY;
     await clerkSetup({
       publishableKey: process.env.E2E_CLERK_PUBLISHABLE_KEY!,
@@ -33,18 +28,16 @@ test.describe("Alexa consent smoke", () => {
     await page.goto("/");
     await clerk.signIn({
       page,
-      signInParams: {
-        strategy: "password",
-        identifier: process.env.E2E_CLERK_USER_USERNAME!,
-        password: process.env.E2E_CLERK_USER_PASSWORD!,
-      },
+      emailAddress: process.env.E2E_CLERK_USER_USERNAME!,
     });
     await page.goto(
-      "/oauth/alexa/consent?client_id=test-client&redirect_uri=https://example.com/cb&state=abc&code_challenge=challenge&code_challenge_method=S256&scope=mcp:tools"
+      "/oauth/alexa/consent?client_id=e2e-alexa&redirect_uri=https://example.com/cb&state=abc&code_challenge=challenge&code_challenge_method=S256&scope=mcp:tools"
     );
-    await expect(page.getByRole("heading", { name: /Vincular Alexa/i })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Vincular asistente de voz/i })).toBeVisible({
+      timeout: 15_000,
+    });
     await expect(
-      page.getByRole("button", { name: /Aprobar y volver a Alexa/i })
+      page.getByRole("button", { name: /Aprobar y continuar/i })
     ).toBeVisible();
   });
 });

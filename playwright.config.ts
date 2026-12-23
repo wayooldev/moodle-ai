@@ -1,8 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const hasClerkE2E =
-  Boolean(process.env.E2E_CLERK_PUBLISHABLE_KEY) &&
-  Boolean(process.env.E2E_CLERK_SECRET_KEY);
+const previewKey =
+  process.env.VITE_CLERK_PUBLISHABLE_KEY ||
+  process.env.E2E_CLERK_PUBLISHABLE_KEY ||
+  "";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -11,7 +12,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? "github" : "list",
   use: {
-    baseURL: process.env.E2E_BASE_URL || "http://127.0.0.1:3001",
+    baseURL: process.env.E2E_BASE_URL || "http://127.0.0.1:4174",
     trace: "on-first-retry",
   },
   projects: [
@@ -20,14 +21,14 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  webServer: hasClerkE2E
+  webServer: previewKey
     ? {
-        command: "npm run dev:web",
-        url: "http://127.0.0.1:3001",
+        command: "bun run --cwd apps/web preview -- --host 127.0.0.1 --port 4174 --strictPort",
+        url: "http://127.0.0.1:4174",
         reuseExistingServer: !process.env.CI,
         env: {
           ...process.env,
-          SKIP_ENV_VALIDATION: process.env.SKIP_ENV_VALIDATION || "1",
+          VITE_CLERK_PUBLISHABLE_KEY: previewKey,
         },
       }
     : undefined,

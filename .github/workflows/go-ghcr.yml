@@ -1,0 +1,105 @@
+name: Build and push Go image to GHCR
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/api/**"
+      - "deploy/**"
+      - ".github/workflows/go-ghcr.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: apps/api/go.sum
+      - run: go test ./...
+
+  build-push:
+    needs: test
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image name
+        id: meta
+        run: |
+          OWNER=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')
+          IMAGE="ghcr.io/${OWNER}/moodle-ai-go:${GITHUB_SHA}"
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+      - name: Build and push
+        working-directory: apps/api
+        run: |
+          IMAGE="${{ steps.meta.outputs.image }}"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          LATEST="ghcr.io/$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')/moodle-ai-go:latest"
+          docker tag "$IMAGE" "$LATEST"
+          docker push "$LATEST"
+
+  deploy:
+    needs: build-push
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Deploy over SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          IMAGE: ${{ needs.build-push.outputs.image }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SSH_KEY:-}" ] || [ -z "${VPS_HOST:-}" ] || [ -z "${VPS_USER:-}" ]; then
+            echo "Missing VPS_* secrets — skip deploy (image still published to GHCR)."
+            exit 0
+          fi
+          install -m 600 /dev/null key
+          printf '%s\n' "$SSH_KEY" > key
+          LOCAL_TAG=moodle-ai-go:local
+          docker pull "$IMAGE"
+          docker tag "$IMAGE" "$LOCAL_TAG"
+          docker save "$LOCAL_TAG" | gzip | ssh -i key -o StrictHostKeyChecking=accept-new "${VPS_USER}@${VPS_HOST}" "gunzip | docker load"
+          ssh -i key -o StrictHostKeyChecking=accept-new "${VPS_USER}@${VPS_HOST}" bash -s <<'EOF'
+          set -euo pipefail
+          cd /opt/moodle-ai
+          docker compose up -d --no-build moodle-ai-api moodle-ai-mcp moodle-ai-redis
+          EOF
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            api=$(curl -fsS -o /dev/null -w '%{http_code}' "https://api.moodle-ai.wayool.com/healthz" || true)
+            mcp=$(curl -fsS -o /dev/null -w '%{http_code}' "https://mcp-lms.wayool.com/health" || true)
+            if [ "$api" = "200" ] && [ "$mcp" = "200" ]; then
+              echo "Health gate OK"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Health gate failed"
+          exit 1

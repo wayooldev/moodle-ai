@@ -7,53 +7,61 @@ on:
     branches: [dev, main]
 
 jobs:
-  quality:
+  web:
     runs-on: ubuntu-latest
     env:
-      SKIP_ENV_VALIDATION: "1"
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: pk_test_dGVzdC5jbGVyay5hY2NvdW50cy5kZXYk
-      CLERK_SECRET_KEY: sk_test_dGVzdC5jbGVyay5hY2NvdW50cy5kZXYk
-      DATABASE_URL: postgres://ci:ci@localhost:5432/ci
-      TOKEN_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      VITE_CLERK_PUBLISHABLE_KEY: pk_test_Ym9zcy1vY3RvcHVzLTQxMjYuY2xlcmsuYWNjb3VudHMuZGV2JA
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: "20"
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build:web
+          bun-version: "1.5.0"
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun run test
+      - run: bun run build
+
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache-dependency-path: apps/api/go.sum
+      - run: go test ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   e2e:
     runs-on: ubuntu-latest
-    needs: quality
+    needs: [web, api]
     env:
-      SKIP_ENV_VALIDATION: "1"
       E2E_CLERK_PUBLISHABLE_KEY: ${{ secrets.E2E_CLERK_PUBLISHABLE_KEY }}
       E2E_CLERK_SECRET_KEY: ${{ secrets.E2E_CLERK_SECRET_KEY }}
       E2E_CLERK_USER_USERNAME: ${{ secrets.E2E_CLERK_USER_USERNAME }}
       E2E_CLERK_USER_PASSWORD: ${{ secrets.E2E_CLERK_USER_PASSWORD }}
-      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.E2E_CLERK_PUBLISHABLE_KEY }}
-      CLERK_SECRET_KEY: ${{ secrets.E2E_CLERK_SECRET_KEY }}
-      DATABASE_URL: postgres://ci:ci@localhost:5432/ci
-      TOKEN_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      VITE_CLERK_PUBLISHABLE_KEY: ${{ secrets.E2E_CLERK_PUBLISHABLE_KEY }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         with:
-          node-version: "20"
-          cache: npm
-      - run: npm ci
-      - name: Install Playwright browser
-        run: npx playwright install --with-deps chromium
-      - name: Run e2e or skip when Clerk secrets missing
+          bun-version: "1.5.0"
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - name: Run e2e or unauth smoke when Clerk secrets missing
         run: |
+          if [ -z "$VITE_CLERK_PUBLISHABLE_KEY" ]; then
+            export VITE_CLERK_PUBLISHABLE_KEY=pk_test_Ym9zcy1vY3RvcHVzLTQxMjYuY2xlcmsuYWNjb3VudHMuZGV2JA
+          fi
+          bun run build
           if [ -z "$E2E_CLERK_PUBLISHABLE_KEY" ] || [ -z "$E2E_CLERK_SECRET_KEY" ]; then
-            echo "E2E Clerk secrets absent — listing specs only (skipping browser run)."
-            npm run test:e2e:list
+            echo "E2E Clerk secrets absent — running unauth dashboard smoke and listing remaining specs."
+            bunx playwright test e2e/dashboard-unauth.spec.ts
+            bun run test:e2e:list
             exit 0
           fi
-          npm run test:e2e
+          bun run test:e2e
