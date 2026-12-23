@@ -9,8 +9,12 @@ dist/
 *.log
 .DS_Store
 coverage/
+test-results/
 .playwright-mcp/
 *.tsbuildinfo
 .cursor/
 apps/mcp/.env
 apps/web/.env*
+apps/api/.env
+apps/api/bin/
+bun.lockb

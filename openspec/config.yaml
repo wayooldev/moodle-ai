@@ -18,10 +18,10 @@ context: |
   Product: moodle-ai (Moodle / Open LMS AI bridge)
   Linear: team Wayool, project moodle-ai, label MAI
   Monorepo:
-    - apps/web: Next.js 15 + Clerk (dashboard BYOK, Alexa consent) → Vercel
-    - apps/mcp: Express MCP + OAuth 2.1 AS (Cursor X-Api-Key + Alexa Bearer) → GHCR/VPS
-    - packages/db: Postgres (Neon) helpers + AES-GCM crypto (raw `pg`, not Prisma)
-  Auth: Clerk for web; Alexa OAuth lives on MCP (authorize/token/PKCE)
+    - apps/web: SPA Vite + Bun + React Router + Clerk cliente → Vercel
+    - apps/api: módulo Go con cmd/api (campus/chat/create-code) y cmd/mcp (MCP + OAuth 2.1 Alexa+) → GHCR/VPS
+  Auth: Clerk JWT en la API Go (JWKS); Alexa OAuth vive en cmd/mcp (authorize/token/PKCE)
+  Data: Postgres compartido en VPS (DB/rol moodle_ai) + AES-GCM compatible
   Deploy: work on `dev`; production only via PR merge to `main`
-  Keep: Clerk, Neon/pg, Zod, Next.js, Express MCP
+  Keep: Clerk, pgx/Postgres, Zod, Vite, Bun, Go
   Do not add without explicit need: Prisma, Stripe, Resend, i18n, tRPC, Zustand, Biome, Effect, Inngest, Redis-as-cache
