@@ -1,6 +1,6 @@
 # Build from apps/api:
 #   docker build -t moodle-ai-go:local apps/api
-FROM golang:1.27-alpine AS build
+FROM golang:1.27.5-alpine AS build
 WORKDIR /src
 ENV GOTOOLCHAIN=auto
 RUN apk add --no-cache git ca-certificates

@@ -2,7 +2,7 @@ module github.com/wayooldev/moodle-ai/apps/api
 
 go 1.26.0
 
-toolchain go1.27.0
+toolchain go1.27.5
 
 require (
 	github.com/MicahParks/keyfunc/v3 v3.9.2
