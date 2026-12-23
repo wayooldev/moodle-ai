@@ -1,33 +1,43 @@
 {
   "name": "moodle-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Moodle / Open LMS AI bridge: web app + MCP server with Alexa+ OAuth linking",
+  "description": "Moodle / Open LMS AI bridge: Vite SPA + Go API/MCP with Alexa+ OAuth linking",
+  "packageManager": "bun@1.5.0",
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "apps/web"
   ],
   "scripts": {
-    "dev:mcp": "npm run start -w @moodle-ai/mcp",
-    "dev:web": "npm run dev -w @moodle-ai/web",
-    "build:web": "npm run build -w @moodle-ai/web",
-    "start:mcp": "npm run start -w @moodle-ai/mcp",
-    "lint": "npm run lint -w @moodle-ai/web",
-    "typecheck": "npm run typecheck -w @moodle-ai/web",
-    "test": "vitest run",
-    "test:e2e": "playwright test",
-    "test:e2e:list": "playwright test --list",
-    "test:e2e:install": "playwright install chromium"
+    "dev": "bun run --cwd apps/web dev",
+    "dev:web": "bun run --cwd apps/web dev",
+    "dev:api": "go -C apps/api run ./cmd/api",
+    "dev:mcp": "go -C apps/api run ./cmd/mcp",
+    "build": "bun run --cwd apps/web build",
+    "build:web": "bun run --cwd apps/web build",
+    "build:api": "go -C apps/api build -o bin/api ./cmd/api && go -C apps/api build -o bin/mcp ./cmd/mcp",
+    "lint": "bun run --cwd apps/web lint",
+    "typecheck": "bun run --cwd apps/web typecheck",
+    "test": "bun run --cwd apps/web test",
+    "test:api": "go -C apps/api test ./...",
+    "test:e2e": "bunx playwright test",
+    "test:e2e:list": "bunx playwright test --list",
+    "test:e2e:install": "bunx playwright install chromium",
+    "prepare": "husky"
   },
-  "engines": {
-    "node": ">=20"
+  "lint-staged": {
+    "apps/web/src/**/*.{ts,tsx,css}": [
+      "bun fmt"
+    ]
   },
   "devDependencies": {
-    "@clerk/testing": "^1.14.10",
+    "@clerk/testing": "^2.2.41",
     "@playwright/test": "^1.63.0",
     "@types/node": "^22.18.6",
-    "eslint": "^9.39.5",
-    "typescript": "^5.9.2",
-    "vitest": "^3.2.7"
+    "husky": "^9.1.7",
+    "lint-staged": "^16.4.0",
+    "typescript": "^5.9.2"
+  },
+  "engines": {
+    "bun": ">=1.5.0"
   }
 }

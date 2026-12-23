@@ -1,0 +1,68 @@
+networks:
+  postgres_default:
+    external: true
+  default:
+
+services:
+  moodle-ai-redis:
+    image: redis:7-alpine
+    container_name: moodle-ai-redis
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks: [default, postgres_default]
+    ports:
+      - "127.0.0.1:6395:6379"
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  moodle-ai-api:
+    image: moodle-ai-go:local
+    container_name: moodle-ai-api
+    restart: unless-stopped
+    command: ["/app/moodle-ai-api"]
+    depends_on:
+      moodle-ai-redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      API_PORT: "8095"
+      REDIS_URL: redis://moodle-ai-redis:6379/0
+    networks: [default, postgres_default]
+    ports:
+      - "127.0.0.1:8095:8095"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8095/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  moodle-ai-mcp:
+    image: moodle-ai-go:local
+    container_name: moodle-ai-mcp
+    restart: unless-stopped
+    command: ["/app/moodle-ai-mcp"]
+    depends_on:
+      moodle-ai-redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      MCP_PORT: "8096"
+      REDIS_URL: redis://moodle-ai-redis:6379/0
+    networks: [default, postgres_default]
+    ports:
+      - "127.0.0.1:8096:8096"
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8096/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
